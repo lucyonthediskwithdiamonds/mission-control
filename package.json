@@ -1,0 +1,13 @@
+{
+  "name": "mission-control",
+  "version": "1.0.0",
+  "description": "AI Orchestrator Monitoring Dashboard",
+  "main": "api/index.js",
+  "scripts": {
+    "dev": "node api/index.js",
+    "build": "echo 'No build needed'"
+  },
+  "keywords": ["orchestrator", "monitoring", "dashboard"],
+  "author": "Simon",
+  "license": "MIT"
+}
