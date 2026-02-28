@@ -1,0 +1,18 @@
+[Unit]
+Description=Mission Control Dashboard API (port 8889)
+After=network.target ollama.service
+Wants=ollama.service
+
+[Service]
+Type=simple
+User=simon
+WorkingDirectory=/home/simon/mission-control/api
+EnvironmentFile=/home/simon/.secrets/.env
+ExecStart=/home/simon/.local/bin/uvicorn main:app --host 127.0.0.1 --port 8889
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.local
+*.log
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store
+data.db
+data.db-shm
+data.db-wal
+.vercel/
+dist/
+build/

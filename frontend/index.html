@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mission Control</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0a0e14;
+  --panel:   #0f1520;
+  --border:  #1e2a3a;
+  --dim:     #3a4a5a;
+  --muted:   #6a7a8a;
+  --text:    #c8d8e8;
+  --bright:  #e8f0f8;
+  --green:   #22c55e;
+  --blue:    #3b82f6;
+  --purple:  #a855f7;
+  --amber:   #f59e0b;
+  --red:     #ef4444;
+  --cyan:    #06b6d4;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  min-height: 100vh;
+}
+
+/* ── HEADER ─────────────────────────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.header-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--bright);
+}
+.header-title span { color: var(--green); }
+.header-meta {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.header-cost { color: var(--amber); font-weight: 600; }
+.header-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── GRID ────────────────────────────────────────────────────────── */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: auto;
+  gap: 12px;
+  padding: 12px;
+}
+
+/* ── PANEL ───────────────────────────────────────────────────────── */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+  overflow: hidden;
+}
+.panel-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── GPU PANEL ───────────────────────────────────────────────────── */
+.gpu-panel { grid-column: 1 / 3; }
+
+.vram-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.vram-number {
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--green);
+}
+.vram-number.high    { color: var(--amber); }
+.vram-number.critical { color: var(--red); }
+.vram-sub { font-size: 11px; color: var(--muted); }
+
+.bar-track {
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.bar-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 3px;
+  transition: width 0.5s ease, background 0.3s;
+  width: 0%;
+}
+.bar-fill.high     { background: var(--amber); }
+.bar-fill.critical { background: var(--red); }
+
+.gpu-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.gpu-stat { text-align: center; }
+.gpu-stat-label { font-size: 9px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+.gpu-stat-value { font-size: 13px; color: var(--bright); margin-top: 2px; }
+
+.spark-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+canvas#sparkCanvas {
+  width: 100%;
+  height: 40px;
+  display: block;
+}
+
+.tier-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  padding: 2px 7px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.tier-low      { background: rgba(34,197,94,.15);  color: var(--green); border: 1px solid rgba(34,197,94,.3); }
+.tier-high     { background: rgba(245,158,11,.15); color: var(--amber); border: 1px solid rgba(245,158,11,.3); }
+.tier-critical { background: rgba(239,68,68,.15);  color: var(--red);   border: 1px solid rgba(239,68,68,.3); }
+
+/* ── STAT CARDS ──────────────────────────────────────────────────── */
+.stats-panel { grid-column: 3; }
+.stat-cards { display: flex; flex-direction: column; gap: 10px; }
+.stat-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stat-icon { font-size: 18px; }
+.stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.stat-value { font-size: 22px; font-weight: 700; color: var(--bright); }
+
+/* ── QWEN PANEL ──────────────────────────────────────────────────── */
+.qwen-panel { }
+.model-status {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  padding: 2px 8px;
+  border-radius: 3px;
+  margin-bottom: 10px;
+}
+.model-status.active { background: rgba(34,197,94,.15); color: var(--green); border: 1px solid rgba(34,197,94,.3); }
+.model-status.idle   { background: rgba(58,74,90,.3); color: var(--muted); border: 1px solid var(--dim); }
+.qwen-stats { display: flex; flex-direction: column; gap: 6px; }
+.qwen-row { display: flex; justify-content: space-between; font-size: 11px; }
+.qwen-key { color: var(--muted); }
+.qwen-val { color: var(--bright); font-weight: 600; }
+
+/* ── TOKEN STREAM ────────────────────────────────────────────────── */
+.stream-panel { }
+.token-stream {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  height: 80px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.token-line {
+  font-size: 10px;
+  color: var(--green);
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: fadein .3s ease;
+}
+@keyframes fadein { from{opacity:0; transform:translateY(4px)} to{opacity:.7; transform:none} }
+
+/* ── SUB-AGENTS ──────────────────────────────────────────────────── */
+.agents-panel { grid-column: 1 / 3; }
+#subagentList { display: flex; flex-direction: column; gap: 6px; }
+.subagent-row {
+  display: grid;
+  grid-template-columns: 8px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.subagent-row.haiku  { border-left: 3px solid var(--blue); }
+.subagent-row.sonnet { border-left: 3px solid var(--purple); }
+.subagent-row.local  { border-left: 3px solid var(--green); }
+.subagent-row.idle   { border-left: 3px solid var(--dim); opacity: .5; }
+.subagent-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.subagent-row.haiku  .subagent-dot { color: var(--blue); }
+.subagent-row.sonnet .subagent-dot { color: var(--purple); }
+.subagent-row.local  .subagent-dot { color: var(--green); }
+.subagent-row.idle   .subagent-dot { color: var(--dim); }
+.subagent-name { font-size: 11px; font-weight: 600; color: var(--bright); }
+.subagent-task { font-size: 10px; color: var(--muted); }
+.subagent-tokens { font-size: 11px; color: var(--muted); text-align: right; }
+.subagent-cost  { font-size: 11px; color: var(--amber); text-align: right; }
+.subagent-progress {
+  grid-column: 1 / 5;
+  height: 2px;
+  background: var(--border);
+  border-radius: 1px;
+  margin-top: 2px;
+  overflow: hidden;
+}
+.subagent-progress-fill {
+  height: 100%;
+  background: var(--blue);
+  border-radius: 1px;
+  transition: width .5s;
+}
+
+/* ── ACTIVITY FEED ───────────────────────────────────────────────── */
+.activity-panel { grid-column: 3; grid-row: span 2; }
+#activityFeed { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.activity-row {
+  display: grid;
+  grid-template-columns: 48px 8px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  background: var(--bg);
+  border-radius: 3px;
+  border-left: 2px solid var(--dim);
+  font-size: 10px;
+}
+.activity-row.haiku  { border-color: var(--blue); }
+.activity-row.sonnet { border-color: var(--purple); }
+.activity-row.local  { border-color: var(--green); }
+.activity-row.claude_code { border-color: var(--cyan); }
+.activity-tier { font-weight: 700; font-size: 9px; letter-spacing: .06em; color: var(--muted); }
+.activity-dot  { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+.activity-row.haiku  .activity-dot { background: var(--blue); }
+.activity-row.sonnet .activity-dot { background: var(--purple); }
+.activity-row.local  .activity-dot { background: var(--green); }
+.activity-row.claude_code .activity-dot { background: var(--cyan); }
+.activity-task   { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-tokens { color: var(--muted); white-space: nowrap; }
+.activity-cost   { color: var(--amber); white-space: nowrap; }
+
+/* ── COST TRACKER ────────────────────────────────────────────────── */
+.cost-panel { }
+.cost-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.cost-spent { font-size: 20px; font-weight: 700; color: var(--amber); }
+.cost-limit { font-size: 10px; color: var(--muted); }
+.cost-bar-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+.cost-bar-fill  { height: 100%; background: var(--amber); border-radius: 3px; transition: width .5s; }
+.cost-tiers { display: flex; flex-direction: column; gap: 5px; }
+.cost-tier-row { display: flex; justify-content: space-between; font-size: 11px; }
+.cost-tier-name { color: var(--muted); }
+.cost-tier-val  { color: var(--bright); font-weight: 600; }
+
+/* ── KANBAN ──────────────────────────────────────────────────────── */
+.kanban-panel { grid-column: 1 / 4; }
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.kanban-col {}
+.kanban-col-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.task-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 7px 8px;
+  margin-bottom: 5px;
+}
+.task-card-title { font-size: 11px; color: var(--text); margin-bottom: 4px; }
+.task-card-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.tag-high   { background: rgba(239,68,68,.15);  color: var(--red);   border: 1px solid rgba(239,68,68,.3); }
+.tag-low    { background: rgba(34,197,94,.1);   color: var(--green); border: 1px solid rgba(34,197,94,.2); }
+.tag-agent  { background: rgba(59,130,246,.15); color: var(--blue);  border: 1px solid rgba(59,130,246,.3); }
+
+/* ── SCROLLBAR ───────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title"><span>▸</span> MISSION CONTROL</div>
+  <div class="header-meta">
+    <div class="header-dot"></div>
+    <span>LIVE</span>
+    <span>cost today: <span class="header-cost" id="headerCost">$0.0000</span></span>
+    <span id="headerTime"></span>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- GPU PANEL -->
+  <div class="panel gpu-panel">
+    <div class="panel-title">GPU · RX 6700 XT</div>
+    <div class="vram-row">
+      <div class="vram-number low" id="vramPct">13%</div>
+      <div>
+        <span id="pressureBadge" class="tier-badge tier-low">VRAM LOW</span>
+        <div class="vram-sub" id="vramSub">1664 / 12272 MB · RX 6700 XT</div>
+      </div>
+    </div>
+    <div class="bar-track"><div class="bar-fill low" id="vramBar" style="width:13%"></div></div>
+    <div class="gpu-stats">
+      <div class="gpu-stat">
+        <div class="gpu-stat-label">TEMP</div>
+        <div class="gpu-stat-value" id="gpuTemp">—</div>
+      </div>
+      <div class="gpu-stat">
+        <div class="gpu-stat-label">CLOCK</div>
+        <div class="gpu-stat-value" id="gpuClock">—</div>
+      </div>
+      <div class="gpu-stat">
+        <div class="gpu-stat-label">UTIL</div>
+        <div class="gpu-stat-value" id="gpuUtil">0%</div>
+      </div>
+      <div class="gpu-stat">
+        <div class="gpu-stat-label">POWER</div>
+        <div class="gpu-stat-value" id="gpuPwr">—</div>
+      </div>
+    </div>
+    <canvas id="sparkCanvas" width="400" height="40"></canvas>
+  </div>
+
+  <!-- STAT CARDS -->
+  <div class="panel stats-panel">
+    <div class="panel-title">Stats · Today</div>
+    <div class="stat-cards">
+      <div class="stat-card">
+        <div class="stat-icon">🟢</div>
+        <div>
+          <div class="stat-label">Qwen Requests</div>
+          <div class="stat-value" id="statLocalReqs">0</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⚡</div>
+        <div>
+          <div class="stat-label">Active Sub-Agents</div>
+          <div class="stat-value" id="statSubAgents">0</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📊</div>
+        <div>
+          <div class="stat-label">Tokens Today</div>
+          <div class="stat-value" id="statTokens">0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QWEN PANEL -->
+  <div class="panel qwen-panel">
+    <div class="panel-title">Qwen Local · 14B Coder</div>
+    <div class="model-status idle" id="qwenStatus">IDLE</div>
+    <div class="qwen-stats">
+      <div class="qwen-row">
+        <span class="qwen-key">Requests today</span>
+        <span class="qwen-val" id="qwenReqs">0</span>
+      </div>
+      <div class="qwen-row">
+        <span class="qwen-key">Model</span>
+        <span class="qwen-val">qwen2.5-coder:14b</span>
+      </div>
+      <div class="qwen-row">
+        <span class="qwen-key">Backend</span>
+        <span class="qwen-val">Ollama · localhost:11434</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOKEN STREAM -->
+  <div class="panel stream-panel">
+    <div class="panel-title">Token Stream</div>
+    <div class="token-stream" id="tokenStream"></div>
+  </div>
+
+  <!-- COST TRACKER -->
+  <div class="panel cost-panel">
+    <div class="panel-title">Cost Tracker</div>
+    <div class="cost-header">
+      <span class="cost-spent" id="costSpent">$0.0000 spent</span>
+      <span class="cost-limit">/ $30.00 limit</span>
+    </div>
+    <div class="cost-bar-track">
+      <div class="cost-bar-fill" id="costBar" style="width:0%"></div>
+    </div>
+    <div class="cost-tiers">
+      <div class="cost-tier-row">
+        <span class="cost-tier-name">🔵 Haiku</span>
+        <span class="cost-tier-val" id="costHaiku">$0.0000</span>
+      </div>
+      <div class="cost-tier-row">
+        <span class="cost-tier-name">🟣 Sonnet</span>
+        <span class="cost-tier-val" id="costSonnet">$0.0000</span>
+      </div>
+      <div class="cost-tier-row">
+        <span class="cost-tier-name">🤖 Claude Code</span>
+        <span class="cost-tier-val" id="costParallel">flat fee</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUB-AGENTS -->
+  <div class="panel agents-panel">
+    <div class="panel-title">Sub-Agents</div>
+    <div id="subagentList"></div>
+  </div>
+
+  <!-- ACTIVITY FEED -->
+  <div class="panel activity-panel">
+    <div class="panel-title">Live Activity</div>
+    <div id="activityFeed"></div>
+  </div>
+
+  <!-- KANBAN -->
+  <div class="panel kanban-panel">
+    <div class="panel-title">Task Board</div>
+    <div class="kanban">
+      <div class="kanban-col">
+        <div class="kanban-col-title">Pending</div>
+        <div id="col-pending"></div>
+      </div>
+      <div class="kanban-col">
+        <div class="kanban-col-title">In Progress</div>
+        <div id="col-progress"></div>
+      </div>
+      <div class="kanban-col">
+        <div class="kanban-col-title">Review</div>
+        <div id="col-review"></div>
+      </div>
+      <div class="kanban-col">
+        <div class="kanban-col-title">Blocked</div>
+        <div id="col-blocked"></div>
+      </div>
+      <div class="kanban-col">
+        <div class="kanban-col-title">Done</div>
+        <div id="col-done"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = 'http://127.0.0.1:8889';
+let sparkHistory = Array.from({length: 30}, () => 13);
+
+async function fetchMetrics() {
+  try {
+    const data = await fetch(`${API}/api/metrics`).then(r => r.json());
+
+    // GPU
+    const pct   = data.vram_pct ?? 13;
+    const level = data.pressure ?? 'low';
+    document.getElementById('vramPct').textContent = pct + '%';
+    document.getElementById('vramPct').className   = `vram-number ${level}`;
+    document.getElementById('vramSub').textContent =
+      `${data.vram_used_mb} / ${data.vram_total_mb} MB · RX 6700 XT`;
+    document.getElementById('vramBar').style.width = pct + '%';
+    document.getElementById('vramBar').className   = `bar-fill ${level}`;
+    const badge = document.getElementById('pressureBadge');
+    badge.textContent = `VRAM ${level.toUpperCase()}`;
+    badge.className   = `tier-badge tier-${level}`;
+
+    document.getElementById('gpuTemp').textContent  = data.temp_c    ?? 'N/A';
+    document.getElementById('gpuClock').textContent = data.clock_mhz ?? 'N/A';
+    document.getElementById('gpuUtil').textContent  = (data.util_pct ?? 0) + '%';
+    document.getElementById('gpuPwr').textContent   = data.power_w   ?? 'N/A';
+
+    sparkHistory.push(pct);
+    if (sparkHistory.length > 30) sparkHistory.shift();
+    drawSparkline();
+
+    // Qwen
+    const qwenActive = data.ollama?.qwen_active ?? false;
+    document.getElementById('qwenStatus').textContent = qwenActive ? 'ACTIVE' : 'IDLE';
+    document.getElementById('qwenStatus').className   = `model-status ${qwenActive ? 'active' : 'idle'}`;
+    document.getElementById('qwenReqs').textContent   = data.local_reqs ?? 0;
+
+    // Stat cards
+    document.getElementById('statLocalReqs').textContent = data.local_reqs ?? 0;
+    document.getElementById('statSubAgents').textContent = data.active_workers ?? 0;
+    const tok = data.tokens_today ?? 0;
+    document.getElementById('statTokens').textContent =
+      tok >= 1000 ? Math.round(tok/1000) + 'k' : tok;
+
+    // Cost
+    const cost = data.cost_total ?? 0;
+    document.getElementById('headerCost').textContent  = '$' + cost.toFixed(4);
+    document.getElementById('costSpent').textContent   = '$' + cost.toFixed(4) + ' spent';
+    document.getElementById('costBar').style.width     = Math.min(100, (cost/30)*100) + '%';
+    const cb = data.cost_by_tier ?? {};
+    document.getElementById('costHaiku').textContent  = '$' + (cb.haiku  ?? 0).toFixed(4);
+    document.getElementById('costSonnet').textContent = '$' + (cb.sonnet ?? 0).toFixed(4);
+    // costParallel shows claude_code cost if any, else "flat fee"
+    document.getElementById('costParallel').textContent =
+      cb.claude_code ? '$' + cb.claude_code.toFixed(4) : 'flat fee';
+
+    // Activity feed
+    const feed = document.getElementById('activityFeed');
+    feed.innerHTML = '';
+    (data.activity ?? []).forEach(item => {
+      const row = document.createElement('div');
+      row.className = `activity-row ${item.tier}`;
+      row.innerHTML = `
+        <div class="activity-tier">${item.tier === 'local' ? 'QWEN' : item.tier.toUpperCase()}</div>
+        <div class="activity-dot"></div>
+        <div class="activity-task">${item.task}</div>
+        <div class="activity-tokens">${item.tokens} tok</div>
+        <div class="activity-cost">${item.cost}</div>
+      `;
+      feed.appendChild(row);
+    });
+
+    // Sub-agents (3 fixed tier cards)
+    const el = document.getElementById('subagentList');
+    el.innerHTML = (data.subagents ?? []).map(a => `
+      <div class="subagent-row ${a.type}">
+        <div class="subagent-dot"></div>
+        <div class="subagent-info">
+          <div class="subagent-name">${a.id} <span style="opacity:.5;font-weight:400">· ${a.label}</span></div>
+          <div class="subagent-task">${a.task}</div>
+        </div>
+        <div class="subagent-tokens">${a.tokens}</div>
+        <div class="subagent-cost">${a.cost}</div>
+      </div>
+    `).join('');
+
+  } catch(e) {
+    console.warn('API unreachable, running in demo mode', e);
+  }
+}
+
+const TOKEN_LINES = [
+  '# Classifying task tier...',
+  '# VRAM check → LOW',
+  'async def dispatch(task):',
+  '    classification = classify(task)',
+  '    if tier == TaskTier.CLAUDE_CODE:',
+  '        ctx = build_context_file(task, files)',
+  '# Claude Code CLI spawned',
+  "log.info(f'claude_code | elapsed={t:.1f}s')",
+];
+let lineIdx = 0;
+function addTokenLine() {
+  const el = document.getElementById('tokenStream');
+  const line = document.createElement('div');
+  line.className = 'token-line';
+  line.textContent = TOKEN_LINES[lineIdx % TOKEN_LINES.length];
+  lineIdx++;
+  el.appendChild(line);
+  if (el.children.length > 4) el.removeChild(el.firstChild);
+}
+
+function drawSparkline() {
+  const canvas = document.getElementById('sparkCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const max = Math.max(...sparkHistory, 30);
+  const pts = sparkHistory.map((v, i) => ({
+    x: (i / (sparkHistory.length - 1)) * w,
+    y: h - (v / max) * (h - 4) - 2
+  }));
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(34,197,94,0.3)');
+  grad.addColorStop(1, 'rgba(34,197,94,0)');
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, h);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.lineTo(pts[pts.length-1].x, h);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.strokeStyle = 'rgba(34,197,94,0.8)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// Kanban — edit to match your real tasks
+const TASKS = {
+  pending:  [],
+  progress: [],
+  review:   [],
+  blocked:  [],
+  done:     [
+    { title: 'Build Mission Control Dashboard', tag: 'agent' },
+    { title: 'Set up OpenClaw GPU tool registration', tag: 'high' },
+    { title: 'OpenClaw systemd service config', tag: 'low' },
+    { title: 'ROCm GPU override',     tag: 'low' },
+    { title: 'Telegram allowlist',    tag: 'low' },
+    { title: 'Claude Code Tier 4',    tag: 'agent' },
+    { title: 'Classifier simplify',   tag: 'low' },
+  ]
+};
+function renderTasks() {
+  Object.keys(TASKS).forEach(col => {
+    const el = document.getElementById(`col-${col}`);
+    if (!el) return;
+    el.innerHTML = TASKS[col].map(t => `
+      <div class="task-card">
+        <div class="task-card-title">${t.title}</div>
+        <div class="task-card-tag tag-${t.tag}">${t.tag}</div>
+      </div>
+    `).join('') || '<div style="font-size:10px;color:var(--dim);padding:4px">empty</div>';
+  });
+}
+
+// Header clock
+function updateClock() {
+  document.getElementById('headerTime').textContent =
+    new Date().toLocaleTimeString('en-GB', {hour12: false});
+}
+
+renderTasks();
+drawSparkline();
+fetchMetrics();
+updateClock();
+setInterval(fetchMetrics, 3000);
+setInterval(addTokenLine, 900);
+setInterval(updateClock, 1000);
+</script>
+</body>
+</html>

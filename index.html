@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simon's Mission Control</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --border-color: #30363d;
+            --text-primary: #c9d1d9;
+            --text-secondary: #8b949e;
+            
+            --green: #238636;
+            --blue: #1f6feb;
+            --orange: #d18616;
+            --purple: #8957e5;
+            --red: #da3633;
+            --yellow: #d29922;
+        }
+        
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.5;
+        }
+        
+        /* HEADER / STATUS BAR */
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .header-left {
+            display: flex;
+            gap: 2rem;
+            align-items: center;
+        }
+        
+        .header-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        .status-dot.active { background: var(--green); }
+        .status-dot.inactive { background: var(--red); }
+        
+        .header-right {
+            text-align: right;
+        }
+        
+        .cost-warning {
+            padding: 0.25rem 0.75rem;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        
+        .cost-warning.ok { background: var(--bg-primary); color: var(--green); }
+        .cost-warning.warn { background: rgba(209, 134, 22, 0.15); color: var(--orange); }
+        .cost-warning.danger { background: rgba(218, 54, 51, 0.15); color: var(--red); }
+        
+        /* MAIN GRID */
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .panel-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        /* KANBAN BOARD */
+        .kanban-wrapper {
+            grid-column: 1 / 2;
+            grid-row: 1 / 3;
+        }
+        
+        .kanban {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1rem;
+            height: calc(100vh - 300px);
+        }
+        
+        .kanban-column {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .column-header {
+            padding: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            background: var(--border-color);
+        }
+        
+        .column-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.75rem;
+        }
+        
+        .task-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 0.75rem;
+            margin-bottom: 0.75rem;
+            cursor: move;
+            font-size: 0.85rem;
+            user-select: none;
+        }
+        
+        .task-card:hover {
+            border-color: var(--blue);
+        }
+        
+        .task-card.dragging {
+            opacity: 0.5;
+        }
+        
+        .task-title {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        
+        .task-badge {
+            display: inline-block;
+            padding: 0.15rem 0.4rem;
+            border-radius: 3px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            margin-right: 0.25rem;
+            margin-top: 0.25rem;
+        }
+        
+        .badge-low { background: rgba(139, 148, 158, 0.3); color: var(--text-secondary); }
+        .badge-medium { background: rgba(31, 111, 235, 0.3); color: var(--blue); }
+        .badge-high { background: rgba(209, 134, 22, 0.3); color: var(--orange); }
+        .badge-urgent { background: rgba(218, 54, 51, 0.3); color: var(--red); }
+        
+        /* ACTIVITY FEED */
+        .activity-wrapper {
+            grid-column: 2 / 3;
+            grid-row: 1 / 2;
+        }
+        
+        .activity-feed {
+            overflow-y: auto;
+            height: 400px;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+        
+        .activity-item {
+            padding: 0.75rem;
+            margin: 0 0 0.5rem 0;
+            border-left: 3px solid var(--border-color);
+            background: var(--bg-primary);
+            border-radius: 3px;
+            font-size: 0.85rem;
+        }
+        
+        .activity-item.local { border-left-color: var(--green); }
+        .activity-item.haiku { border-left-color: var(--yellow); }
+        .activity-item.sonnet { border-left-color: var(--blue); }
+        .activity-item.parallel { border-left-color: var(--purple); }
+        
+        .activity-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+        
+        /* GPU MONITOR */
+        .gpu-wrapper {
+            grid-column: 2 / 3;
+            grid-row: 2 / 3;
+        }
+        
+        .gpu-content {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .vram-bar {
+            background: var(--bg-primary);
+            height: 24px;
+            border-radius: 4px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        
+        .vram-fill {
+            height: 100%;
+            transition: width 0.3s ease, background 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        
+        .vram-fill.safe { background: var(--green); }
+        .vram-fill.warn { background: var(--orange); }
+        .vram-fill.critical { background: var(--red); }
+        
+        .gpu-stat {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+        }
+        
+        .gpu-stat-label { color: var(--text-secondary); }
+        .gpu-stat-value { font-weight: 600; }
+        
+        /* COST TRACKER */
+        .cost-wrapper {
+            grid-column: 1 / 2;
+            grid-row: 3 / 4;
+        }
+        
+        .cost-summary {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .cost-card {
+            background: var(--bg-primary);
+            padding: 1rem;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+        }
+        
+        .cost-label {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .cost-amount {
+            font-size: 1.5rem;
+            font-weight: 600;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .cost-chart {
+            margin-top: 1rem;
+            max-width: 100%;
+        }
+        
+        /* AVATAR PANEL */
+        .avatar-wrapper {
+            grid-column: 2 / 3;
+            grid-row: 3 / 4;
+        }
+        
+        .avatar-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+        
+        .avatar-emoji {
+            font-size: 4rem;
+            position: relative;
+        }
+        
+        .avatar-pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        
+        .avatar-info {
+            text-align: center;
+            width: 100%;
+        }
+        
+        .avatar-action {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+        
+        .avatar-message {
+            margin-top: 0.75rem;
+            padding: 0.75rem;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            border-left: 3px solid var(--blue);
+            font-size: 0.85rem;
+            font-style: italic;
+        }
+        
+        /* RESPONSIVE */
+        @media (max-width: 1200px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+            
+            .kanban-wrapper,
+            .activity-wrapper,
+            .gpu-wrapper,
+            .cost-wrapper,
+            .avatar-wrapper {
+                grid-column: 1 / 2 !important;
+            }
+            
+            .kanban {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+        
+        /* SCROLLBARS */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+    </style>
+</head>
+<body>
+    <!-- HEADER -->
+    <div class="header">
+        <div class="header-left">
+            <div class="header-title">🎛️ Mission Control</div>
+            <div class="status-item">
+                <span class="status-dot" id="ollama-status"></span>
+                <span>Ollama: <span id="ollama-text">—</span></span>
+            </div>
+            <div class="status-item">
+                <span>Active Tier: <span id="active-tier">—</span></span>
+            </div>
+        </div>
+        <div class="header-right">
+            <div id="cost-badge" class="cost-warning ok">$0.00 today</div>
+        </div>
+    </div>
+
+    <!-- MAIN GRID -->
+    <div class="container">
+        <!-- KANBAN BOARD -->
+        <div class="panel kanban-wrapper">
+            <div class="panel-title">📋 Task Board</div>
+            <div class="kanban">
+                <div class="kanban-column">
+                    <div class="column-header">Pending</div>
+                    <div class="column-content" data-status="Pending"></div>
+                </div>
+                <div class="kanban-column">
+                    <div class="column-header">In Progress</div>
+                    <div class="column-content" data-status="In Progress"></div>
+                </div>
+                <div class="kanban-column">
+                    <div class="column-header">Review</div>
+                    <div class="column-content" data-status="Review"></div>
+                </div>
+                <div class="kanban-column">
+                    <div class="column-header">Blocked</div>
+                    <div class="column-content" data-status="Blocked"></div>
+                </div>
+                <div class="kanban-column">
+                    <div class="column-header">Done</div>
+                    <div class="column-content" data-status="Done"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ACTIVITY FEED -->
+        <div class="panel activity-wrapper">
+            <div class="panel-title">⚡ Live Activity</div>
+            <div class="activity-feed" id="activity-feed"></div>
+        </div>
+
+        <!-- GPU MONITOR -->
+        <div class="panel gpu-wrapper">
+            <div class="panel-title">🔥 GPU Monitor</div>
+            <div class="gpu-content">
+                <div>
+                    <div class="gpu-stat">
+                        <span class="gpu-stat-label">VRAM</span>
+                        <span class="gpu-stat-value" id="vram-text">0 / 0 MB</span>
+                    </div>
+                    <div class="vram-bar">
+                        <div class="vram-fill safe" id="vram-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="gpu-stat">
+                    <span class="gpu-stat-label">Temperature</span>
+                    <span class="gpu-stat-value" id="temp-text">0°C</span>
+                </div>
+                <div class="gpu-stat">
+                    <span class="gpu-stat-label">Ollama</span>
+                    <span class="gpu-stat-value">
+                        <span class="status-dot active" style="margin-right: 0.5rem;"></span>
+                        <span id="ollama-text2">Active</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- COST TRACKER -->
+        <div class="panel cost-wrapper">
+            <div class="panel-title">💰 Cost Tracker</div>
+            <div class="cost-summary">
+                <div class="cost-card">
+                    <div class="cost-label">Today</div>
+                    <div class="cost-amount" id="cost-today">$0.00</div>
+                </div>
+                <div class="cost-card">
+                    <div class="cost-label">This Month</div>
+                    <div class="cost-amount" id="cost-month">$0.00</div>
+                </div>
+            </div>
+            <div class="cost-chart">
+                <canvas id="cost-pie-chart" width="200" height="100"></canvas>
+            </div>
+        </div>
+
+        <!-- AVATAR PANEL -->
+        <div class="panel avatar-wrapper">
+            <div class="panel-title">🎭 ClawFace Avatar</div>
+            <div class="avatar-display">
+                <div class="avatar-emoji" id="avatar-emoji">😐</div>
+                <div class="avatar-info">
+                    <div class="avatar-action" id="avatar-action">idle</div>
+                    <div class="avatar-message" id="avatar-message" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API BASE URL
+        const API_BASE = '';
+        const POLL_INTERVAL = 3000;  // 3 seconds
+        const GPU_UPDATE_INTERVAL = 10000;  // 10 seconds
+
+        // EMOJI MAPS
+        const EMOTION_EMOJI = {
+            'happy': '😊',
+            'thinking': '🤔',
+            'excited': '🤩',
+            'proud': '😤',
+            'angry': '😠',
+            'sad': '😢',
+            'neutral': '😐',
+            'focused': '🎯',
+            'confused': '😕'
+        };
+
+        const ACTION_EMOJI = {
+            'coding': '💻',
+            'searching': '🔍',
+            'reading': '📖',
+            'speaking': '💬',
+            'idle': '⏳',
+            'success': '✅',
+            'error': '❌',
+            'loading': '⏳',
+            'waiting': '🕐'
+        };
+
+        // STATE
+        let state = {
+            tasks: [],
+            activity: [],
+            gpu: {},
+            costs: {},
+            avatar: {}
+        };
+
+        let costChart = null;
+
+        // FETCH FUNCTIONS
+        async function fetchTasks() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/tasks`);
+                state.tasks = await resp.json();
+                renderKanban();
+            } catch (e) {
+                console.error('Failed to fetch tasks:', e);
+            }
+        }
+
+        async function fetchActivity() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/activity`);
+                state.activity = await resp.json();
+                renderActivity();
+            } catch (e) {
+                console.error('Failed to fetch activity:', e);
+            }
+        }
+
+        async function fetchGPU() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/gpu`);
+                state.gpu = await resp.json();
+                renderGPU();
+            } catch (e) {
+                console.error('Failed to fetch GPU:', e);
+            }
+        }
+
+        async function fetchCosts() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/costs`);
+                state.costs = await resp.json();
+                renderCosts();
+            } catch (e) {
+                console.error('Failed to fetch costs:', e);
+            }
+        }
+
+        async function fetchAvatar() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/avatar`);
+                state.avatar = await resp.json();
+                renderAvatar();
+            } catch (e) {
+                console.error('Failed to fetch avatar:', e);
+            }
+        }
+
+        // RENDER FUNCTIONS
+        function renderKanban() {
+            const columns = document.querySelectorAll('.column-content');
+            columns.forEach(col => col.innerHTML = '');
+
+            state.tasks.forEach(task => {
+                const col = document.querySelector(`[data-status="${task.status}"]`);
+                if (col) {
+                    const card = document.createElement('div');
+                    card.className = 'task-card';
+                    card.draggable = true;
+                    card.dataset.taskId = task.id;
+                    card.dataset.status = task.status;
+
+                    const badgeClass = `badge-${task.priority.toLowerCase()}`;
+                    card.innerHTML = `
+                        <div class="task-title">${task.title}</div>
+                        <span class="task-badge ${badgeClass}">${task.priority}</span>
+                    `;
+
+                    card.addEventListener('dragstart', e => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        card.classList.add('dragging');
+                    });
+                    card.addEventListener('dragend', e => card.classList.remove('dragging'));
+
+                    col.appendChild(card);
+                }
+            });
+
+            // Setup drop zones
+            document.querySelectorAll('.column-content').forEach(col => {
+                col.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                });
+                col.addEventListener('drop', async e => {
+                    e.preventDefault();
+                    const taskCard = document.querySelector('.task-card.dragging');
+                    if (taskCard) {
+                        const taskId = taskCard.dataset.taskId;
+                        const newStatus = col.dataset.status;
+                        await updateTask(taskId, newStatus);
+                    }
+                });
+            });
+        }
+
+        function renderActivity() {
+            const feed = document.getElementById('activity-feed');
+            feed.innerHTML = '';
+
+            state.activity.slice(0, 50).forEach(item => {
+                const div = document.createElement('div');
+                div.className = `activity-item ${item.tier || 'unknown'}`;
+                div.innerHTML = `
+                    <div><strong>${item.tier?.toUpperCase() || '?'}</strong> ${item.model || ''}</div>
+                    <div class="activity-meta">
+                        <span>⏱️ ${item.elapsed?.toFixed(1)}s</span>
+                        <span>💰 $${item.cost_usd?.toFixed(4) || '0'}</span>
+                        <span>📊 ${item.tokens_in || 0}/${item.tokens_out || 0} tokens</span>
+                    </div>
+                `;
+                feed.appendChild(div);
+            });
+        }
+
+        function renderGPU() {
+            if (state.gpu.error) return;
+
+            const vramPct = state.gpu.vram_pct || 0;
+            const fill = document.getElementById('vram-fill');
+            fill.style.width = vramPct + '%';
+            fill.className = 'vram-fill';
+            if (vramPct < 75) fill.classList.add('safe');
+            else if (vramPct < 90) fill.classList.add('warn');
+            else fill.classList.add('critical');
+
+            document.getElementById('vram-text').textContent = 
+                `${state.gpu.vram_used_mb || 0} / ${state.gpu.vram_total_mb || 0} MB`;
+            document.getElementById('temp-text').textContent = 
+                `${state.gpu.temp_c || 0}°C`;
+
+            const ollamaStatus = state.gpu.ollama_status === 'active' ? 'active' : 'inactive';
+            const dot = document.querySelector('[data-status-ollama]');
+            if (dot) dot.className = `status-dot ${ollamaStatus}`;
+            document.getElementById('ollama-status').className = `status-dot ${ollamaStatus}`;
+            document.getElementById('ollama-text').textContent = ollamaStatus;
+            document.getElementById('ollama-text2').textContent = ollamaStatus;
+        }
+
+        function renderCosts() {
+            const today = state.costs.today_usd || 0;
+            const month = state.costs.month_usd || 0;
+
+            document.getElementById('cost-today').textContent = `$${today.toFixed(6)}`;
+            document.getElementById('cost-month').textContent = `$${month.toFixed(6)}`;
+            document.getElementById('cost-badge').textContent = `$${today.toFixed(6)} today`;
+            
+            // Cost warning
+            const badge = document.getElementById('cost-badge');
+            badge.className = 'cost-warning';
+            if (today > 20) badge.classList.add('danger');
+            else if (today > 10) badge.classList.add('warn');
+            else badge.classList.add('ok');
+
+            // Pie chart
+            const byTier = state.costs.by_tier || {};
+            const labels = Object.keys(byTier);
+            const data = Object.values(byTier);
+
+            if (costChart) costChart.destroy();
+            const ctx = document.getElementById('cost-pie-chart').getContext('2d');
+            costChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels.map(t => t.toUpperCase()),
+                    datasets: [{
+                        data: data,
+                        backgroundColor: [
+                            '#238636',  // green
+                            '#d29922',  // yellow
+                            '#1f6feb',  // blue
+                            '#8957e5'   // purple
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#c9d1d9', font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderAvatar() {
+            const emotion = state.avatar.emotion || 'neutral';
+            const action = state.avatar.action || 'idle';
+            const message = state.avatar.message || '';
+
+            const emoji = EMOTION_EMOJI[emotion] || '😐';
+            const actionEmoji = ACTION_EMOJI[action] || '⏳';
+
+            document.getElementById('avatar-emoji').textContent = emoji;
+            document.getElementById('avatar-action').textContent = `${action} ${actionEmoji}`;
+
+            if (message) {
+                document.getElementById('avatar-message').textContent = `"${message}"`;
+                document.getElementById('avatar-message').style.display = 'block';
+            } else {
+                document.getElementById('avatar-message').style.display = 'none';
+            }
+        }
+
+        async function updateTask(taskId, newStatus) {
+            try {
+                await fetch(`${API_BASE}/api/tasks/${taskId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                await fetchTasks();
+            } catch (e) {
+                console.error('Failed to update task:', e);
+            }
+        }
+
+        // POLLING
+        async function poll() {
+            await Promise.all([
+                fetchTasks(),
+                fetchActivity(),
+                fetchCosts(),
+                fetchAvatar()
+            ]);
+        }
+
+        setInterval(poll, POLL_INTERVAL);
+        setInterval(fetchGPU, GPU_UPDATE_INTERVAL);
+
+        // INITIAL LOAD
+        (async () => {
+            await poll();
+            await fetchGPU();
+        })();
+    </script>
+</body>
+</html>
+
+        <!-- AGENTS PANEL -->
+        <div class="panel agents-wrapper">
+            <div class="panel-title">🤖 Active Agents</div>
+            <div id="agents-list" class="agents-list"></div>
+        </div>
+
+        <!-- PER-AGENT TASK BOARDS -->
+        <div class="panel agent-boards-wrapper">
+            <div class="panel-title">📋 Agent Task Boards</div>
+            <div id="agent-boards" class="agent-boards"></div>
+        </div>
+    </div>
+
+    <style>
+        .agents-wrapper { grid-column: 1 / 3; }
+        .agent-boards-wrapper { grid-column: 1 / 3; }
+        
+        .agents-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+        
+        .agent-card {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 0.75rem;
+            cursor: pointer;
+        }
+        
+        .agent-card:hover {
+            border-color: var(--blue);
+        }
+        
+        .agent-name {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        
+        .agent-stat {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+        
+        .agent-boards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1rem;
+        }
+        
+        .agent-board {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 0.75rem;
+        }
+        
+        .agent-board-title {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        .agent-board-tasks {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .agent-task-item {
+            padding: 0.5rem;
+            margin-bottom: 0.25rem;
+            background: var(--bg-secondary);
+            border-left: 3px solid var(--blue);
+            border-radius: 3px;
+            font-size: 0.8rem;
+        }
+        
+        .agent-task-status {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+    </style>
+
+    <script>
+        // Add to existing fetch functions
+        async function fetchAgents() {
+            try {
+                const resp = await fetch(`${API_BASE}/api/agents`);
+                const agents = await resp.json();
+                renderAgents(agents);
+            } catch (e) {
+                console.error('Failed to fetch agents:', e);
+            }
+        }
+
+        async function fetchAgentTasks(agentId) {
+            try {
+                const resp = await fetch(`${API_BASE}/api/agents/${agentId}/tasks`);
+                return await resp.json();
+            } catch (e) {
+                console.error(`Failed to fetch tasks for agent ${agentId}:`, e);
+                return [];
+            }
+        }
+
+        function renderAgents(agents) {
+            const container = document.getElementById('agents-list');
+            if (!agents || agents.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary);">No active agents</p>';
+                return;
+            }
+
+            container.innerHTML = agents.map(agent => `
+                <div class="agent-card" onclick="selectAgent('${agent.agent_id}')">
+                    <div class="agent-name">${agent.name}</div>
+                    <div class="agent-stat">Model: ${agent.model}</div>
+                    <div class="agent-stat">Status: ${agent.status}</div>
+                    <div class="agent-stat">Tasks: ${agent.total_tasks || 0}</div>
+                </div>
+            `).join('');
+        }
+
+        async function selectAgent(agentId) {
+            // Load and display tasks for this agent
+            const tasks = await fetchAgentTasks(agentId);
+            console.log(`Agent ${agentId} tasks:`, tasks);
+        }
+
+        function renderAgentBoards(agents) {
+            const container = document.getElementById('agent-boards');
+            if (!agents || agents.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary);">No agent task boards</p>';
+                return;
+            }
+
+            container.innerHTML = agents.map(agent => `
+                <div class="agent-board">
+                    <div class="agent-board-title">${agent.name}</div>
+                    <div class="agent-board-tasks" id="agent-board-${agent.agent_id}">
+                        Loading tasks...
+                    </div>
+                </div>
+            `).join('');
+
+            // Load tasks for each agent
+            agents.forEach(agent => loadAgentBoardTasks(agent.agent_id));
+        }
+
+        async function loadAgentBoardTasks(agentId) {
+            const tasks = await fetchAgentTasks(agentId);
+            const container = document.getElementById(`agent-board-${agentId}`);
+            
+            if (!tasks || tasks.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary); font-size: 0.75rem;">No tasks</p>';
+                return;
+            }
+
+            container.innerHTML = tasks.map(task => `
+                <div class="agent-task-item">
+                    <div>${task.task_name}</div>
+                    <div class="agent-task-status">Status: ${task.status}</div>
+                </div>
+            `).join('');
+        }
+
+        // Update main poll to include agents
+        async function poll() {
+            await Promise.all([
+                fetchTasks(),
+                fetchActivity(),
+                fetchCosts(),
+                fetchAvatar(),
+                fetchAgents()
+            ]);
+        }
+
+        // Also update agent boards periodically
+        setInterval(async () => {
+            const agents = await fetch(`${API_BASE}/api/agents`).then(r => r.json()).catch(() => []);
+            if (agents.length > 0) {
+                renderAgentBoards(agents);
+            }
+        }, 10000);  // Every 10 seconds
+    </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[Unit]
+Description=Simon's Mission Control Dashboard
+After=network.target ollama.service
+Requires=ollama.service
+
+[Service]
+Type=simple
+User=simon
+WorkingDirectory=/home/simon/mission-control
+EnvironmentFile=/home/simon/.secrets/.env
+ExecStart=/usr/bin/python3 /home/simon/mission-control/server.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
